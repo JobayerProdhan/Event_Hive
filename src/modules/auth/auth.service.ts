@@ -1,12 +1,19 @@
 import { resourceLimits } from "node:worker_threads";
 import { pool } from "../../config/db.js";
 import bcrypt from "bcrypt";
+import jwt, { type SignOptions } from "jsonwebtoken";
+import { env } from "../../config/env.js";
 
 interface SignupInput {
   name: string;
   email: string;
   password: string;
   role?: "attendee" | "organizer";
+}
+
+interface loginInput {
+  email: string;
+  password: string;
 }
 
 export const signup_service = async (input: SignupInput) => {
@@ -37,4 +44,54 @@ export const signup_service = async (input: SignupInput) => {
   );
 
   return result.rows[0];
+};
+
+export const login_service = async (input: loginInput) => {
+  const { email, password } = input;
+  const clean_email = email.trim().toLowerCase();
+
+  // 1. Find user by email
+  const result = await pool.query(
+    `SELECT id, name, email, password, role
+         FROM users
+         WHERE email = $1`,
+    [clean_email],
+  );
+
+  const user = result.rows[0];
+
+  if (!user) {
+    throw new Error("INVALID_CREDENTIALS");
+  }
+
+  const is_password_matched = await bcrypt.compare(password, user.password);
+
+  if (!is_password_matched) {
+    throw new Error("INVALID_CREDENTIALS");
+  }
+
+  //=======================================//
+  //===== GENERATE JWT TOKEN ==============//
+  const token = jwt.sign(
+    {
+      id: user.id,
+      role: user.role,
+    },
+    env.JWT_SECRET,
+    {
+      expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
+    },
+  );
+
+  // ======= DONE
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    },
+  };
 };
