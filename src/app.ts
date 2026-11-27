@@ -1,0 +1,28 @@
+import express from 'express'
+import cors from 'cors'
+import auth_router from './modules/auth/auth.route.js'
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+// API ROUTES 
+app.use("/api/v1/auth",auth_router);
+
+app.get("/",(_req,res) => {
+    res.status(200).json({
+        success:true,
+        message:'Wellcome to EventHive API'
+    })
+});
+
+app.use((_req,res)=>{
+    res.status(404).json({
+        success:false,
+        message:"Route not found"
+    })
+})
+
+export default app;
+
