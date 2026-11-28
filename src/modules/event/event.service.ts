@@ -1,0 +1,23 @@
+import { createEventRepository, get_all_event_repository } from "./event.repository.js";
+
+interface createEventInput {
+    title: string;
+    description: string;
+    category: string;
+    date: string;
+    location: string;
+    total_seats: number;
+    price: number;
+}
+
+export const createEventService = async (
+    input: createEventInput,
+    organaizerId: number,
+) => {
+    return await createEventRepository(input, organaizerId);
+};
+
+
+export const get_all_event_service = async (search?: string) => {
+    return await get_all_event_repository(search);
+}
