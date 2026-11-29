@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
-import { createEventService, get_all_event_service } from "./event.service.js";
+import { createEventService, get_all_event_service, get_single_event_service } from "./event.service.js";
+
 
 export const createEvent = async (req: Request, res: Response) => {
   try {
@@ -101,38 +102,89 @@ export const createEvent = async (req: Request, res: Response) => {
 
 
 export const get_all_event = async (
-    req:Request,
-    res:Response
+  req: Request,
+  res: Response
 ) => {
-    try {
-        const search = req.query.search;
+  try {
+    const search = req.query.search;
 
-        // validate search query 
-        if(search !== undefined && typeof search !=='string') {
-            res.status(400).json({
-                success:false,
-                message:'Invalid search query'
-            });
-            return;
-        }
-
-        const clean_search  = search?.trim();
-
-        const events = await get_all_event_service(
-            clean_search || undefined
-        )
-
-        res.status(200).json({
-            success:true,
-            message:'Events  retrieved successfully',
-            data: events
-        });
-    } catch (error) {
-        console.error('Get all events error:  ',error);
-
-        res.status(500).json({
-            success:false,
-            message:'Internal server error'
-        })
+    // validate search query 
+    if (search !== undefined && typeof search !== 'string') {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid search query'
+      });
+      return;
     }
+
+    const clean_search = search?.trim();
+
+    const events = await get_all_event_service(
+      clean_search || undefined
+    )
+
+    res.status(200).json({
+      success: true,
+      message: 'Events  retrieved successfully',
+      data: events
+    });
+  } catch (error) {
+    console.error('Get all events error:  ', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    })
+  }
 }
+
+export const get_single_event = async (
+  req: Request,
+  res: Response
+)  : Promise <void> => {
+  try {
+    const id = req.params.id;
+
+    //validate ID 
+    if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid event ID",
+      });
+      return;
+    }
+
+    const event_id = Number(id);
+    if (!Number.isSafeInteger(event_id)) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid event ID'
+      })
+      return;
+    }
+
+    const event = await get_single_event_service(event_id);
+
+    if (!event) {
+      res.status(400).json({
+        success: false,
+        message: 'Event not found'
+      })
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Event retrieved successfully',
+      data: event
+    })
+
+  } catch (error) {
+    console.error('Get single event error: ', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    })
+  }
+};

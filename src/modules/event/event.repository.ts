@@ -88,5 +88,23 @@ export const get_single_event_repository = async (id:number) => {
     if(!event){
         return null; 
     }
+
+    // separate organaizer information event information 
+
+    const {
+        organaizer_user_id,
+        organaizer_name,
+        organaizer_email,
+        ...event_data
+    } = event
+
+    return {
+        ...event_data,
+        organaizer:{
+          id:organaizer_user_id,
+          name:organaizer_name,
+          email:organaizer_email
+        }
+    }
 }
 
