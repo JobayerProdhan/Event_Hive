@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { createEventService } from "./event.service.js";
+import { createEventService, get_all_event_service } from "./event.service.js";
 
 export const createEvent = async (req: Request, res: Response) => {
   try {
@@ -98,3 +98,41 @@ export const createEvent = async (req: Request, res: Response) => {
     });
   }
 };
+
+
+export const get_all_event = async (
+    req:Request,
+    res:Response
+) => {
+    try {
+        const search = req.query.search;
+
+        // validate search query 
+        if(search !== undefined && typeof search !=='string') {
+            res.status(400).json({
+                success:false,
+                message:'Invalid search query'
+            });
+            return;
+        }
+
+        const clean_search  = search?.trim();
+
+        const events = await get_all_event_service(
+            clean_search || undefined
+        )
+
+        res.status(200).json({
+            success:true,
+            message:'Events  retrieved successfully',
+            data: events
+        });
+    } catch (error) {
+        console.error('Get all events error:  ',error);
+
+        res.status(500).json({
+            success:false,
+            message:'Internal server error'
+        })
+    }
+}

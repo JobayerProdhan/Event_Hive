@@ -3,6 +3,8 @@ import cors from 'cors'
 import auth_router from './modules/auth/auth.route.js'
 import event_router from "./modules/event/event.route.js"
 
+
+
 const app = express();
 
 app.use(cors());
@@ -11,6 +13,7 @@ app.use(express.json());
 // API ROUTES 
 app.use("/api/v1/auth",auth_router);
 app.use("/api/v1/events",event_router)
+
 
 app.get("/",(_req,res) => {
     res.status(200).json({

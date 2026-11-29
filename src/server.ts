@@ -5,7 +5,7 @@ import { env } from "./config/env.js";
 const start_server = async (): Promise<void> => {
   try {
     await pool.query("SELECT 1");
-    console.log("Database connected successfully");
+    console.log("Database connected successfully from server.ts");
 
     app.listen(env.PORT, () => {
       console.log(`Server runnig on port ${env.PORT}`);

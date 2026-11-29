@@ -1,4 +1,6 @@
+import type { Request, Response } from "express";
 import { pool } from "../../config/db.js";
+import { get_all_event_service } from "./event.service.js";
 
 interface createEventData {
     title: string;
@@ -59,9 +61,32 @@ export const get_all_event_repository = async (search?: string) => {
 
         values.push(`%${search}%`);
     }
-    query += `ORDER BY created_at DESC`;
+    query += ` ORDER BY created_at DESC`;
 
     const result = await pool.query(query, values);
 
     return result.rows;
 };
+
+export const get_single_event_repository = async (id:number) => {
+    const query = `
+        SELECT
+            e.*,
+            u.id AS organizer_user_id,
+            u.name AS organizer_name,
+            u.email AS organizer_email
+        FROM events e
+        INNER JOIN users u
+            ON e.organizer_id = u.id
+        WHERE e.id = $1
+        `;
+
+    const rusult = await pool.query(query,[id]);
+
+    const event = rusult.rows[0];
+
+    if(!event){
+        return null; 
+    }
+}
+
