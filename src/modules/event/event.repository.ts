@@ -219,3 +219,68 @@ export const update_event_repository = async (
     client.release();
   }
 };
+
+
+export const delete_event_repository = async (
+    id:number,
+    organizer_id:number
+) => {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        // Find and lock the event 
+        const event_result = await client.query(
+            `SELECT id, organizer_id
+             FROM events
+             WHERE id = $1
+             FOR UPDATE`,
+             [id]
+        );
+
+        const event = event_result.rows[0];
+
+        if(!event){
+            throw new Error("EVENT_NOT_FOUND");
+        }
+
+        //2. Check event ownership 
+        if (event.organizer_id !== organizer_id) {
+            throw new Error("FORBIDDEN");
+        }
+
+        // 3. check confirmed booking 
+        const booking_result = await client.query(
+            `SELECT EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE event_id = $1
+                AND status = 'confirmed'
+            ) AS has_confirmed_bookings`,
+            [id]
+        );
+
+        if(booking_result.rows[0].has_confirmed_booking){
+            throw new Error('EVENT_HAS_BOOKINGS');
+        }
+
+        // 4. Delete event 
+
+        await client.query(
+          `DELETE FROM events 
+          WHERE id = $1`,
+          [id]
+        );
+        await client.query("COMMIT");
+
+        return true 
+
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+      client.release();
+    }
+}

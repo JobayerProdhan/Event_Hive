@@ -1,5 +1,6 @@
 import {
   createEventRepository,
+  delete_event_repository,
   get_all_event_repository,
   get_single_event_repository,
   update_event_repository,
@@ -40,3 +41,9 @@ export const update_event_service = async (
 };
 
 
+export const delete_event_service  = async (
+  id:number,
+  organizer_id:number
+) => {
+  return await delete_event_repository(id,organizer_id);
+}

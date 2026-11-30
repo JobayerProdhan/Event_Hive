@@ -1,12 +1,14 @@
 import type { Request, Response } from "express";
 import {
   createEventService,
+  delete_event_service,
   get_all_event_service,
   get_single_event_service,
   update_event_service,
 } from "./event.service.js";
 import { isValidEventDate, validate_price } from "../../utils/event.utils.js";
 import type { UpdateEventInput } from "./event.repository.js";
+import { join } from "node:path";
 
 export const createEvent = async (req: Request, res: Response) => {
   try {
@@ -282,15 +284,13 @@ export const update_event = async (
     }
 
     if (
-      total_seats !== undefined && 
-      (
-        !Number.isInteger(total_seats) || total_seats <=0
-      )
+      total_seats !== undefined &&
+      (!Number.isInteger(total_seats) || total_seats <= 0)
     ) {
       res.status(400).json({
-        success:false,
-        message:'Total seats must  be positive integer'
-      })
+        success: false,
+        message: "Total seats must  be positive integer",
+      });
 
       return;
     }
@@ -354,6 +354,88 @@ export const update_event = async (
     }
 
     console.error("Update event error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+export const delete_event = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    // 1. Validate event ID
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid event ID",
+      });
+      return;
+    }
+
+    const eventId = Number(id);
+
+    if (!Number.isSafeInteger(eventId)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid event ID",
+      });
+      return;
+    }
+
+    //2. Get organizer ID from JWT
+    const organizer_id = req.user?.id;
+
+    if (organizer_id === undefined) {
+      res.status(401).json({
+        success: false,
+        message: "authentication required",
+      });
+      return;
+    }
+
+    // 3. Call service
+    await delete_event_service(eventId, organizer_id);
+
+    // 4. Success response
+    res.status(200).json({
+      success: true,
+      message: "Event deleted successfully",
+      data: null,
+    });
+  } catch (error: unknown) {
+    if (error instanceof Error) {
+      if (error.message === "EVENT_NOT_FOUND") {
+        res.status(404).json({
+          success: false,
+          message: "Event not found",
+        });
+        return;
+      }
+
+      if (error.message === "FORBIDDEN") {
+        res.status(403).json({
+          success: false,
+          message: "You are not allowed to delete this event",
+        });
+        return;
+      }
+
+      if (error.message === "EVENT_HAS_BOOKINGS") {
+        res.status(400).json({
+          success: false,
+          message: "Cannot delete event with confirmed bookings",
+        });
+        return;
+      }
+    }
+
+    console.error("Delete event error:", error);
 
     res.status(500).json({
       success: false,
