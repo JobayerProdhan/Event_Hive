@@ -1,4 +1,6 @@
+
 import type { Request, Response } from "express";
+
 import {
   createEventService,
   delete_event_service,
@@ -6,440 +8,354 @@ import {
   get_single_event_service,
   update_event_service,
 } from "./event.service.js";
-import { isValidEventDate, validate_price } from "../../utils/event.utils.js";
+
+import {
+  isValidEventDate,
+  validate_price,
+} from "../../utils/event.utils.js";
+
 import type { UpdateEventInput } from "./event.repository.js";
-import { join } from "node:path";
+import { AppError } from "./../../errors/app.error.js";
+// Create Event
+export const createEvent = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const {
+    title,
+    description,
+    category,
+    date,
+    location,
+    total_seats,
+    price,
+  } = req.body;
 
-export const createEvent = async (req: Request, res: Response) => {
-  try {
-    const { title, description, category, date, location, total_seats, price } =
-      req.body;
-
-    if (
-      !title ||
-      !description ||
-      !category ||
-      !date ||
-      !location ||
-      total_seats === undefined ||
-      price === undefined
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "All fields are required",
-      });
-    }
-
-    if (
-      typeof title !== "string" ||
-      typeof description !== "string" ||
-      typeof category !== "string" ||
-      typeof date !== "string" ||
-      typeof location !== "string" ||
-      typeof total_seats !== "number" ||
-      typeof price !== "number"
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid input types",
-      });
-      return;
-    }
-
-    if (
-      !title.trim() ||
-      !description.trim() ||
-      !category.trim() ||
-      !location.trim()
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Text fields cannot be empty",
-      });
-      return;
-    }
-
-    if (Number.isNaN(Date.parse(date)) || !date.includes("T")) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event  date",
-      });
-      return;
-    }
-
-    if (!Number.isFinite(price) || price < 0) {
-      res.status(400).json({
-        success: false,
-        message: "Price must be valid non negative",
-      });
-
-      return;
-    }
-
-    // Get organizer id form jwt middleware
-
-    const organaizerID = req.user!.id; // trus me req.user not null bro
-
-    const event = await createEventService(
-      {
-        title: title.trim(),
-        description: description.trim(),
-        category: category.trim(),
-        date,
-        location: location.trim(),
-        total_seats,
-        price,
-      },
-      organaizerID,
-    );
-
-    res.status(201).json({
-      success: true,
-      message: "Event created successfully",
-      data: event,
-    });
-  } catch (error) {
-    console.error("Create event error: ", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+  // Check required fields
+  if (
+    !title ||
+    !description ||
+    !category ||
+    !date ||
+    !location ||
+    total_seats === undefined ||
+    price === undefined
+  ) {
+    throw new AppError(400, "All fields are required");
   }
+
+  // Check input types
+  if (
+    typeof title !== "string" ||
+    typeof description !== "string" ||
+    typeof category !== "string" ||
+    typeof date !== "string" ||
+    typeof location !== "string" ||
+    typeof total_seats !== "number" ||
+    typeof price !== "number"
+  ) {
+    throw new AppError(400, "Invalid input types");
+  }
+
+  // Check empty text fields
+  if (
+    !title.trim() ||
+    !description.trim() ||
+    !category.trim() ||
+    !location.trim()
+  ) {
+    throw new AppError(400, "Text fields cannot be empty");
+  }
+
+  // Validate event date
+  if (!isValidEventDate(date)) {
+    throw new AppError(400, "Invalid event date");
+  }
+
+  // Validate total seats
+  if (!Number.isSafeInteger(total_seats) || total_seats <= 0) {
+    throw new AppError(400, "Total seats must be a positive integer");
+  }
+
+  // Validate price
+  if (!validate_price(price)) {
+    throw new AppError(400, "Price must be a non-negative number");
+  }
+
+  // Get organizer ID from JWT
+  const organizer_id = req.user!.id;
+
+  const event = await createEventService(
+    {
+      title: title.trim(),
+      description: description.trim(),
+      category: category.trim(),
+      date,
+      location: location.trim(),
+      total_seats,
+      price,
+    },
+    organizer_id,
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Event created successfully",
+    data: event,
+  });
 };
 
-export const get_all_event = async (req: Request, res: Response) => {
-  try {
-    const search = req.query.search;
 
-    // validate search query
-    if (search !== undefined && typeof search !== "string") {
-      res.status(400).json({
-        success: false,
-        message: "Invalid search query",
-      });
-      return;
-    }
+// Get All Events
+export const get_all_event = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const search = req.query.search;
 
-    const clean_search = search?.trim();
-
-    const events = await get_all_event_service(clean_search || undefined);
-
-    res.status(200).json({
-      success: true,
-      message: "Events  retrieved successfully",
-      data: events,
-    });
-  } catch (error) {
-    console.error("Get all events error:  ", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+  // Validate search query
+  if (search !== undefined && typeof search !== "string") {
+    throw new AppError(400, "Invalid search query");
   }
+
+  const events = await get_all_event_service(search?.trim() || undefined);
+
+  res.status(200).json({
+    success: true,
+    message: "Events retrieved successfully",
+    data: events,
+  });
 };
 
+
+// Get Single Event
 export const get_single_event = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  try {
-    const id = req.params.id;
+  const id = req.params.id;
 
-    //validate ID
-    if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-      return;
-    }
-
-    const event_id = Number(id);
-    if (!Number.isSafeInteger(event_id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-      return;
-    }
-
-    const event = await get_single_event_service(event_id);
-
-    if (!event) {
-      res.status(400).json({
-        success: false,
-        message: "Event not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Event retrieved successfully",
-      data: event,
-    });
-  } catch (error) {
-    console.error("Get single event error: ", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+  // Validate event ID
+  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
+    throw new AppError(400, "Invalid event ID");
   }
+
+  const event_id = Number(id);
+
+  if (!Number.isSafeInteger(event_id)) {
+    throw new AppError(400, "Invalid event ID");
+  }
+
+  const event = await get_single_event_service(event_id);
+
+  if (!event) {
+    throw new AppError(404, "Event not found");
+  }
+
+  res.status(200).json({
+    success: true,
+    message: "Event retrieved successfully",
+    data: event,
+  });
 };
 
+
+// Update Event
 export const update_event = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  try {
-    const id = req.params.id;
+  const id = req.params.id;
 
-    // 1. Validate event ID
-    if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-      return;
-    }
+  // Validate event ID
+  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
+    throw new AppError(400, "Invalid event ID");
+  }
 
-    const eventId = Number(id);
+  const event_id = Number(id);
 
-    if (!Number.isSafeInteger(eventId)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-      return;
-    }
+  if (!Number.isSafeInteger(event_id)) {
+    throw new AppError(400, "Invalid event ID");
+  }
 
-    // 2. Validate request body
-    const body = req.body;
+  const body = req.body;
 
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid request body",
-      });
-      return;
-    }
+  // Check request body
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new AppError(400, "Invalid request body");
+  }
 
-    const allowedFields = [
-      "title",
-      "description",
-      "category",
-      "date",
-      "location",
-      "total_seats",
-      "price",
-    ];
+  const allowed_fields = [
+    "title",
+    "description",
+    "category",
+    "date",
+    "location",
+    "total_seats",
+    "price",
+  ];
 
-    const provided_fields = Object.keys(body);
-    if (provided_fields.length === 0) {
-      res.status(400).json({
-        success: false,
-        message: "At least one field is required",
-      });
-      return;
-    }
+  const provided_fields = Object.keys(body);
 
-    // Reject unsupported fields
-    const invalid_fields = provided_fields.filter(
-      (field) => !allowedFields.includes(field),
-    );
+  if (provided_fields.length === 0) {
+    throw new AppError(400, "At least one field is required");
+  }
 
-    if (invalid_fields.length > 0) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid fields provided",
-      });
-      return;
-    }
+  // Reject fields that cannot be updated
+  const invalid_fields = provided_fields.filter(
+    (field) => !allowed_fields.includes(field),
+  );
 
-    const { title, description, category, date, location, total_seats, price } =
-      body;
+  if (invalid_fields.length > 0) {
+    throw new AppError(400, "Invalid fields provided");
+  }
 
-    // 5. Validate text fields
-    const text_fields = [title, description, category, location];
-    for (const field of text_fields) {
-      if (field !== undefined && (typeof field !== "string" || !field.trim())) {
-        res.status(400).json({
-          success: false,
-          message: "Text fields must be non - empty stirng ",
-        });
-        return;
-      }
-    }
+  const {
+    title,
+    description,
+    category,
+    date,
+    location,
+    total_seats,
+    price,
+  } = body;
 
-    // 6 validate date
-    if (date !== undefined && !isValidEventDate(date)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event date",
-      });
-      return;
-    }
+  // Validate text fields
+  const text_fields = {
+    title,
+    description,
+    category,
+    location,
+  };
 
+  for (const [field, value] of Object.entries(text_fields)) {
     if (
-      total_seats !== undefined &&
-      (!Number.isInteger(total_seats) || total_seats <= 0)
+      value !== undefined &&
+      (typeof value !== "string" || !value.trim())
     ) {
-      res.status(400).json({
-        success: false,
-        message: "Total seats must  be positive integer",
-      });
-
-      return;
+      throw new AppError(400, `${field} must be a non-empty string`);
     }
+  }
 
-    // 7. validate price
-    if (price !== undefined && !validate_price(price)) {
-      res.status(400).json({
-        success: false,
-        message: "Price must be a non-negative number",
-      });
-      return;
-    }
+  // Validate date
+  if (date !== undefined && !isValidEventDate(date)) {
+    throw new AppError(400, "Invalid event date");
+  }
 
-    const update_data: UpdateEventInput = {};
+  // Validate total seats
+  if (
+    total_seats !== undefined &&
+    (
+      typeof total_seats !== "number" ||
+      !Number.isSafeInteger(total_seats) ||
+      total_seats <= 0
+    )
+  ) {
+    throw new AppError(400, "Total seats must be a positive integer");
+  }
 
-    if (title !== undefined) update_data.title = title.trim();
-    if (description !== undefined) update_data.description = description.trim();
-    if (category !== undefined) update_data.category = category.trim();
-    if (date !== undefined) update_data.date = date;
-    if (location !== undefined) update_data.location = location.trim();
-    if (total_seats !== undefined) update_data.total_seats = total_seats;
-    if (price !== undefined) update_data.price = price;
+  // Validate price
+  if (
+    price !== undefined &&
+    (typeof price !== "number" || !validate_price(price))
+  ) {
+    throw new AppError(400, "Price must be a non-negative number");
+  }
 
-    const organizer_id = req.user!.id;
+  // Prepare fields for update
+  const update_data: UpdateEventInput = {};
 
+  if (title !== undefined) update_data.title = title.trim();
+  if (description !== undefined) update_data.description = description.trim();
+  if (category !== undefined) update_data.category = category.trim();
+  if (date !== undefined) update_data.date = date;
+  if (location !== undefined) update_data.location = location.trim();
+  if (total_seats !== undefined) update_data.total_seats = total_seats;
+  if (price !== undefined) update_data.price = price;
+
+  const organizer_id = req.user!.id;
+
+  try {
     const event = await update_event_service(
-      eventId,
+      event_id,
       organizer_id,
       update_data,
     );
+
     res.status(200).json({
       success: true,
       message: "Event updated successfully",
       data: event,
     });
+
   } catch (error) {
     if (error instanceof Error) {
-      if (error.message === "EVENT_NOT_FOUND") {
-        res.status(404).json({
-          success: false,
-          message: "Event not found",
-        });
-        return;
-      }
+      switch (error.message) {
+        case "EVENT_NOT_FOUND":
+          throw new AppError(404, "Event not found");
 
-      if (error.message === "FORBIDDEN") {
-        res.status(403).json({
-          success: false,
-          message: "You are not allowed to update this event",
-        });
-        return;
-      }
+        case "FORBIDDEN":
+          throw new AppError(403, "You are not allowed to update this event");
 
-      if (error.message === "NOT_ENOUGH_SEATS") {
-        res.status(400).json({
-          success: false,
-          message: "Total seats cannot be less than tickets already sold",
-        });
-        return;
+        case "NOT_ENOUGH_SEATS":
+          throw new AppError(
+            400,
+            "Total seats cannot be less than tickets already sold",
+          );
       }
     }
 
-    console.error("Update event error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+    throw error;
   }
 };
 
+
+// Delete Event
 export const delete_event = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
+  const id = req.params.id;
+
+  // Validate event ID
+  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
+    throw new AppError(400, "Invalid event ID");
+  }
+
+  const event_id = Number(id);
+
+  if (!Number.isSafeInteger(event_id)) {
+    throw new AppError(400, "Invalid event ID");
+  }
+
+  const organizer_id = req.user!.id;
+
   try {
-    // 1. Validate event ID
-    const id = req.params.id;
+    await delete_event_service(event_id, organizer_id);
 
-    if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-      return;
-    }
-
-    const eventId = Number(id);
-
-    if (!Number.isSafeInteger(eventId)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-      return;
-    }
-
-    //2. Get organizer ID from JWT
-    const organizer_id = req.user?.id;
-
-    if (organizer_id === undefined) {
-      res.status(401).json({
-        success: false,
-        message: "authentication required",
-      });
-      return;
-    }
-
-    // 3. Call service
-    await delete_event_service(eventId, organizer_id);
-
-    // 4. Success response
     res.status(200).json({
       success: true,
       message: "Event deleted successfully",
       data: null,
     });
-  } catch (error: unknown) {
+
+  } catch (error) {
     if (error instanceof Error) {
-      if (error.message === "EVENT_NOT_FOUND") {
-        res.status(404).json({
-          success: false,
-          message: "Event not found",
-        });
-        return;
-      }
+      switch (error.message) {
+        case "EVENT_NOT_FOUND":
+          throw new AppError(404, "Event not found");
 
-      if (error.message === "FORBIDDEN") {
-        res.status(403).json({
-          success: false,
-          message: "You are not allowed to delete this event",
-        });
-        return;
-      }
+        case "FORBIDDEN":
+          throw new AppError(403, "You are not allowed to delete this event");
 
-      if (error.message === "EVENT_HAS_BOOKINGS") {
-        res.status(400).json({
-          success: false,
-          message: "Cannot delete event with confirmed bookings",
-        });
-        return;
+        case "EVENT_HAS_BOOKINGS":
+          throw new AppError(
+            400,
+            "Cannot delete event with confirmed bookings",
+          );
       }
     }
 
-    console.error("Delete event error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+    throw error;
   }
 };
