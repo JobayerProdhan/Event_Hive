@@ -1,20 +1,20 @@
+
 import { Pool } from "pg";
 import { env } from "./env.js";
 
+if (!env.DATABASE_URL) {
+  throw new Error("DATABASE_URL is missing");
+}
+
+const isLocalDatabase = env.DATABASE_URL.includes("localhost");
+
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
-  ssl: env.DATABASE_URL.includes("localhost")
+  ssl: isLocalDatabase
     ? false
     : { rejectUnauthorized: false },
 });
 
-// Check database connection
-pool.on("connect", () => {
-  console.log("Database connected successfully!");
-});
-
-// Handle database error
 pool.on("error", (error) => {
-  console.error("Uexpected database error: ", error);
-  process.exit(1);
+  console.error("Unexpected database error:", error);
 });
